@@ -30,6 +30,7 @@ if sys.version_info < (3, 10):
 
 import importlib
 import json
+import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +38,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import analysis_shared as shared
 from analysis_shared import Printer
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------

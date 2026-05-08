@@ -26,17 +26,25 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import re
 import shutil
 import sys
 import tarfile
+import time
 import unicodedata
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+_HTTP_RETRY_ATTEMPTS = 3
+_HTTP_RETRY_BACKOFF = (1.0, 5.0, 15.0)
 
 
 # ---------------------------------------------------------------------------
@@ -605,26 +613,66 @@ def blind_scan(
 
 
 def http_get(url: str, timeout: int = 15) -> bytes | None:
-    """Fetch a URL; return bytes or None on error."""
+    """Fetch a URL; return bytes or None on error. Retries on transient failures."""
     if not url.startswith('https://'):
         return None
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
-            return resp.read()
-    except Exception:  # noqa: BLE001
-        return None
+    for attempt in range(1, _HTTP_RETRY_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                wait = float(exc.headers.get('Retry-After') or _HTTP_RETRY_BACKOFF[attempt - 1])
+                logger.debug('http_get %s -> 429, waiting %.0fs (attempt %d)', url, wait, attempt)
+                if attempt < _HTTP_RETRY_ATTEMPTS:
+                    time.sleep(wait)
+                    continue
+            elif exc.code >= 500:
+                logger.debug('http_get %s -> HTTP %d, attempt %d/%d', url, exc.code, attempt, _HTTP_RETRY_ATTEMPTS)
+                if attempt < _HTTP_RETRY_ATTEMPTS:
+                    time.sleep(_HTTP_RETRY_BACKOFF[attempt - 1])
+                    continue
+            else:
+                logger.warning('http_get %s -> HTTP %d (not retrying)', url, exc.code)
+            return None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            logger.debug('http_get %s attempt %d/%d: %s', url, attempt, _HTTP_RETRY_ATTEMPTS, exc)
+            if attempt < _HTTP_RETRY_ATTEMPTS:
+                time.sleep(_HTTP_RETRY_BACKOFF[attempt - 1])
+    logger.warning('http_get %s failed after %d attempts', url, _HTTP_RETRY_ATTEMPTS)
+    return None
 
 
 def http_post(url: str, data: bytes, content_type: str = 'application/json', timeout: int = 15) -> bytes | None:
-    """POST data to url; return response bytes or None on error."""
+    """POST data to url; return response bytes or None on error. Retries on transient failures."""
     if not url.startswith('https://'):
         return None
-    req = urllib.request.Request(url, data=data, headers={'Content-Type': content_type})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    except Exception:  # noqa: BLE001
-        return None
+    for attempt in range(1, _HTTP_RETRY_ATTEMPTS + 1):
+        req = urllib.request.Request(url, data=data, headers={'Content-Type': content_type})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                wait = float(exc.headers.get('Retry-After') or _HTTP_RETRY_BACKOFF[attempt - 1])
+                logger.debug('http_post %s -> 429, waiting %.0fs (attempt %d)', url, wait, attempt)
+                if attempt < _HTTP_RETRY_ATTEMPTS:
+                    time.sleep(wait)
+                    continue
+            elif exc.code >= 500:
+                logger.debug('http_post %s -> HTTP %d, attempt %d/%d', url, exc.code, attempt, _HTTP_RETRY_ATTEMPTS)
+                if attempt < _HTTP_RETRY_ATTEMPTS:
+                    time.sleep(_HTTP_RETRY_BACKOFF[attempt - 1])
+                    continue
+            else:
+                logger.warning('http_post %s -> HTTP %d (not retrying)', url, exc.code)
+            return None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            logger.debug('http_post %s attempt %d/%d: %s', url, attempt, _HTTP_RETRY_ATTEMPTS, exc)
+            if attempt < _HTTP_RETRY_ATTEMPTS:
+                time.sleep(_HTTP_RETRY_BACKOFF[attempt - 1])
+    logger.warning('http_post %s failed after %d attempts', url, _HTTP_RETRY_ATTEMPTS)
+    return None
 
 
 def days_since(date_str: str) -> int | None:

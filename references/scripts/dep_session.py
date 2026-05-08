@@ -46,12 +46,16 @@ if sys.version_info < (3, 10):
 
 import argparse
 import json
+import logging
+import os
 import re
 import secrets
 import subprocess
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analysis_shared as shared
@@ -120,7 +124,9 @@ def load_session(path: Path) -> dict:
 
 
 def save_session(path: Path, session: dict) -> None:
-    path.write_text(json.dumps(session, indent=2) + '\n', encoding='utf-8')
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(session, indent=2) + '\n', encoding='utf-8')
+    os.replace(tmp, path)  # atomic on POSIX; crash-safe
 
 
 # ---------------------------------------------------------------------------

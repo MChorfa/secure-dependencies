@@ -1,0 +1,95 @@
+apiVersion: ckodex/v1
+kind: CapabilitySpec
+metadata:
+  name: dep-analysis
+  version: 0.4.0
+  description: >
+    AI-driven dependency security evaluation for Ruby, Python, JavaScript.
+    Download and inspect before install. Never execute untrusted code to examine itself.
+spec:
+  dal_range: [1, 3]
+  blast_radius: localized
+
+  inputs:
+    - name: project_root
+      type: path
+      required: true
+    - name: analysis_mode
+      type: enum
+      enum: [UPDATE, NEW, CURRENT]
+      required: true
+    - name: packages
+      type: array
+      items:
+        name: string
+        old_version: "string?"
+        new_version: string
+      required: false
+    - name: analysis_depth
+      type: enum
+      enum: [standard, deeper, full_with_probe]
+      default: standard
+      required: false
+
+  outputs:
+    - name: assessments
+      type: directory
+      location: "temp/dep-review/"
+    - name: session_report
+      type: file
+      format: markdown
+    - name: install_manifest
+      type: file
+      format: shell
+      condition: "only if user confirms approval"
+
+  guards:
+    - id: no-execute-untrusted
+      cv: CV-SAFE
+      description: Never execute untrusted code to examine untrusted code
+    - id: adversarial-content-gate
+      cv: CV-SAFE
+      description: ABORT on prompt injection, bidi controls, or zero-width chars
+    - id: hash-verify-before-install
+      cv: CV-SAFE
+      description: Re-verify SHA256 before every install (xz-utils defense)
+    - id: sub-agent-isolation
+      cv: CV-SAFE
+      description: Fresh sub-agent per package; context discarded after each
+    - id: critical-abort
+      cv: CV-SAFE
+      description: One CRITICAL finding aborts entire session; no partial installs
+    - id: no-raw-reads
+      cv: CV-SAFE
+      description: Files prefixed raw- are quarantined from AI reads
+    - id: token-validation
+      cv: CV-SAFE
+      description: Per-session secret prevents instruction-mimicry attacks
+    - id: user-confirmation
+      cv: CV-SAFE
+      description: No install without explicit user approval in Phase 3
+
+  budgets:
+    wall_clock_s: 3600
+    token_max: 100000
+    egress: allow
+    cost_usd_max: 5.00
+    fs_writes: 200
+    network:
+      endpoints:
+        - host: api.osv.dev
+          purpose: CVE lookup
+          rate_limit: 100/min
+        - host: packages.ecosyste.ms
+          purpose: ecosystem signals
+        - host: securityscorecards.dev
+          purpose: OpenSSF scorecard
+        - host: api.bestpractices.coreinfrastructure.org
+          purpose: OpenSSF best practices badge
+        - host: github.com
+          purpose: source repository cloning
+
+  cv_refs:
+    - CV-SAFE
+    - CV-EVID
+    - CV-ECON

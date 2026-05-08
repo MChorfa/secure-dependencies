@@ -1,0 +1,22 @@
+{
+  "_status": "UNSIGNED",
+  "_note": "TODO(ckodex): wire cosign signing in CI before promotion to production. Run: cosign sign-blob --key <key> skills/specs/dep-analysis.yaml",
+  "spec_ref": "skills/specs/dep-analysis.yaml",
+  "spec_hash": "sha256:PENDING",
+  "lock_version": "0.4.0",
+  "compiled_at": "2026-05-07T00:00:00Z",
+  "guards": [
+    "no-execute-untrusted",
+    "adversarial-content-gate",
+    "hash-verify-before-install",
+    "sub-agent-isolation",
+    "critical-abort",
+    "no-raw-reads",
+    "token-validation",
+    "user-confirmation"
+  ],
+  "cv_refs": ["CV-SAFE", "CV-EVID", "CV-ECON"],
+  "dal_range": [1, 3],
+  "blast_radius": "localized",
+  "cosign_signature": null
+}
